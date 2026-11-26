@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AERIS — Flight Game</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e141a; font-family: "Segoe UI", system-ui, sans-serif; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .panel { background: rgba(8, 12, 16, 0.72); border: 1px solid rgba(127, 212, 255, 0.35); border-radius: 10px; color: #f5f2e8; box-shadow: 0 0 18px rgba(127, 212, 255, 0.12), inset 0 0 24px rgba(127, 212, 255, 0.06); backdrop-filter: blur(2px); }
+  .label { font-size: 10px; letter-spacing: 0.18em; color: #7fd4ff; text-transform: uppercase; }
+  .value { font-size: 30px; font-weight: 700; line-height: 1; color: #ffd166; text-shadow: 0 0 12px rgba(255, 209, 102, 0.55); font-variant-numeric: tabular-nums; }
+  .unit { font-size: 11px; color: #9fb4c4; letter-spacing: 0.1em; }
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 5; }
+  #hud-tl { position: absolute; top: 14px; left: 14px; display: flex; gap: 10px; align-items: stretch; }
+  #hud-tl .panel { padding: 10px 14px; text-align: center; min-width: 86px; }
+  #hud-tl .sub { font-size: 11px; color: #c8d4de; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #compass { display: block; margin-top: 8px; border-radius: 4px; }
+  #hud-tr { position: absolute; top: 14px; right: 14px; display: flex; gap: 10px; }
+  #hud-tr .panel { padding: 10px 14px; text-align: center; min-width: 92px; }
+  #hud-bl { position: absolute; left: 14px; bottom: 14px; padding: 12px 16px; width: 220px; }
+  .gauge { margin-top: 8px; }
+  .gauge .track { height: 12px; background: rgba(255, 255, 255, 0.12); border-radius: 6px; overflow: hidden; }
+  .gauge .fill { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #35c759, #7fd4ff); box-shadow: 0 0 10px rgba(127, 212, 255, 0.6); transition: width 0.2s; }
+  #fuel-fill { background: linear-gradient(90deg, #ff7a1a, #ffd166); }
+  #fuel-fill.low { background: linear-gradient(90deg, #e33, #ff7a1a); }
+  .gauge .gtext { font-size: 11px; color: #c8d4de; margin-top: 4px; letter-spacing: 0.08em; }
+  #hud-bc { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 8px; }
+  #attitude { display: block; border-radius: 50%; }
+  #warn { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); color: #ff5a4a; font-size: 22px; font-weight: 800; letter-spacing: 0.14em; text-shadow: 0 0 16px rgba(255, 60, 40, 0.8); display: none; }
+  #message { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); color: #ffd166; font-size: 26px; font-weight: 700; letter-spacing: 0.06em; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7), 0 0 22px rgba(255, 209, 102, 0.5); display: none; transition: opacity 0.4s; text-align: center; white-space: nowrap; }
+  #hud-help { position: absolute; right: 14px; bottom: 14px; font-size: 11px; color: rgba(245, 242, 232, 0.75); text-align: right; line-height: 1.7; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: linear-gradient(180deg, rgba(6, 10, 14, 0.55), rgba(6, 10, 14, 0.78)); }
+  .card { max-width: 620px; width: calc(100% - 40px); padding: 34px 40px; text-align: center; color: #f5f2e8; background: rgba(8, 12, 16, 0.82); border: 1px solid rgba(127, 212, 255, 0.35); border-radius: 16px; box-shadow: 0 0 40px rgba(127, 212, 255, 0.15); }
+  .card h1 { margin: 0; font-size: 64px; letter-spacing: 0.28em; color: #ffd166; text-shadow: 0 0 28px rgba(255, 209, 102, 0.6); }
+  .card h1 span { color: #7fd4ff; text-shadow: 0 0 28px rgba(127, 212, 255, 0.6); }
+  .card .tag { color: #9fb4c4; letter-spacing: 0.22em; font-size: 12px; text-transform: uppercase; margin-top: 6px; }
+  .card p { color: #d5dde4; line-height: 1.6; }
+  .missions { display: flex; gap: 12px; margin: 22px 0 8px; }
+  .mission { flex: 1; padding: 14px 10px; border: 1px solid rgba(127, 212, 255, 0.3); border-radius: 10px; cursor: pointer; background: rgba(127, 212, 255, 0.05); }
+  .mission:hover, .mission.selected { border-color: #ffd166; background: rgba(255, 209, 102, 0.1); box-shadow: 0 0 16px rgba(255, 209, 102, 0.25); }
+  .mission b { display: block; font-size: 16px; color: #ffd166; margin-bottom: 6px; }
+  .mission span { font-size: 12px; color: #c8d4de; line-height: 1.45; display: block; }
+  .mission .key { font-size: 11px; color: #7fd4ff; margin-top: 8px; }
+  .btn { display: inline-block; margin-top: 18px; padding: 13px 34px; font-size: 17px; font-weight: 700; letter-spacing: 0.08em; color: #101418; background: #ffd166; border: none; border-radius: 999px; cursor: pointer; box-shadow: 0 0 22px rgba(255, 209, 102, 0.45); }
+  .btn:hover { background: #ffe08a; }
+  .btn.ghost { background: transparent; color: #7fd4ff; border: 1px solid #7fd4ff; box-shadow: none; }
+  .controls { font-size: 13px; color: #9fb4c4; line-height: 1.9; margin-top: 20px; }
+  .controls b { color: #f5f2e8; }
+  #end-title { font-size: 44px; letter-spacing: 0.18em; margin: 0; }
+  #end-title.good { color: #35c759; text-shadow: 0 0 24px rgba(53, 199, 89, 0.6); }
+  #end-title.bad { color: #ff5a4a; text-shadow: 0 0 24px rgba(255, 60, 40, 0.6); }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .over { color: #ff5a4a !important; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene" aria-label="AERIS flight game: fly the plane through the rings and land on the runway"></canvas>
+
+<div id="hud">
+  <div id="hud-tl">
+    <div class="panel"><div class="label">Speed</div><div class="value" id="hud-speed">0</div><div class="unit">KNOTS</div></div>
+    <div class="panel"><div class="label">Altitude</div><div class="value" id="hud-alt">0</div><div class="unit">FEET</div><div class="sub" id="hud-agl">AGL 0 FT</div></div>
+    <div class="panel"><div class="label">Heading</div><div class="value" id="hud-hdg">000</div><canvas id="compass" width="260" height="30"></canvas></div>
+  </div>
+  <div id="hud-tr">
+    <div class="panel"><div class="label">Score</div><div class="value" id="hud-score">0</div></div>
+    <div class="panel"><div class="label">Rings</div><div class="value" id="hud-rings">0/8</div></div>
+    <div class="panel"><div class="label">Time</div><div class="value" id="hud-time">03:00</div></div>
+  </div>
+  <div id="hud-bl" class="panel">
+    <div class="gauge"><div class="label">Throttle</div><div class="track"><div class="fill" id="throttle-fill" style="width:0%"></div></div><div class="gtext" id="throttle-text">THR 0%</div></div>
+    <div class="gauge"><div class="label">Fuel</div><div class="track"><div class="fill" id="fuel-fill" style="width:100%"></div></div><div class="gtext" id="fuel-text">FUEL 100%</div></div>
+  </div>
+  <div id="hud-bc" class="panel"><canvas id="attitude" width="116" height="116"></canvas></div>
+  <div id="warn"></div>
+  <div id="message"></div>
+  <div id="hud-help">W/S or &uarr;/&darr; pitch &middot; A/D roll &middot; Q/E rudder<br>R/F or wheel throttle &middot; mouse steers &middot; Space brake &middot; P pause</div>
+</div>
+
+<div id="title" class="overlay">
+  <div class="card">
+    <h1>AER<span>IS</span></h1>
+    <div class="tag">A flight game over the Marlow valley</div>
+    <p>Take off from the strip, thread the amber rings over the river, the town and the western ridge, and bring her home. Watch the fuel — the runway refuels you, the mountains do not.</p>
+    <div class="missions">
+      <div class="mission selected" data-mission="ring-run"><b>Ring Run</b><span>All 8 rings in order against a 3:00 clock, then land.</span><span class="key">Press 1</span></div>
+      <div class="mission" data-mission="landing"><b>River Landing</b><span>Climb out, cross the river, land gentle on the strip.</span><span class="key">Press 2</span></div>
+      <div class="mission" data-mission="free"><b>Free Flight</b><span>No clock. Explore the valley at your own pace.</span><span class="key">Press 3</span></div>
+    </div>
+    <button class="btn" id="title-start">Take off</button>
+    <div class="controls"><b>W/S</b> pitch &nbsp; <b>A/D</b> roll &nbsp; <b>Q/E</b> rudder &nbsp; <b>R/F</b> throttle &nbsp; <b>Mouse</b> steers (click to lock) &nbsp; <b>Space</b> brake &nbsp; <b>P</b> pause &nbsp; <b>M</b> mute</div>
+  </div>
+</div>
+
+<div id="pause" class="overlay" style="display:none">
+  <div class="card">
+    <h1 style="font-size:40px">PAUSED</h1>
+    <p>The valley waits for you.</p>
+    <button class="btn" id="pause-resume">Resume</button><br>
+    <button class="btn ghost" id="pause-restart">Restart flight</button>
+  </div>
+</div>
+
+<div id="end" class="overlay" style="display:none">
+  <div class="card">
+    <h2 id="end-title">LANDED</h2>
+    <p id="end-body"></p>
+    <button class="btn" id="end-resume">Take off again</button>
+    <button class="btn ghost" id="end-restart">New flight (R)</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
